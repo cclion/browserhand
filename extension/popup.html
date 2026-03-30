@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 320px;
+      font-family: -apple-system, "Segoe UI", sans-serif;
+      background: #fdfcf8;
+      color: #44403c;
+      padding: 20px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .header img { width: 32px; height: 32px; }
+    .header h1 { font-size: 15px; font-weight: 600; }
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px;
+      background: #fff;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot.connected { background: #4a634a; }
+    .dot.disconnected { background: #78716c; }
+    .dot.reconnecting { background: #ffb7b2; animation: pulse 1.2s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .status-text { font-size: 13px; }
+    .divider {
+      height: 1px;
+      background: #e7e5e4;
+      margin: 12px 0;
+    }
+    .field label {
+      display: block;
+      font-size: 11px;
+      color: #78716c;
+      margin-bottom: 4px;
+    }
+    .field input {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #e7e5e4;
+      border-radius: 8px;
+      font-size: 12px;
+      background: #fff;
+      color: #44403c;
+      outline: none;
+    }
+    .field input:focus { border-color: #ffb7b2; }
+    .field { margin-bottom: 10px; }
+    .btn {
+      width: 100%;
+      padding: 8px;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn-primary { background: #44403c; color: #fff; }
+    .btn-secondary { background: #e7e5e4; color: #44403c; margin-top: 6px; }
+    .hint {
+      font-size: 11px;
+      color: #78716c;
+      margin-top: 12px;
+      line-height: 1.5;
+    }
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #a8a29e;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+    .toggle-advanced {
+      font-size: 11px;
+      color: #78716c;
+      cursor: pointer;
+      border: none;
+      background: none;
+      padding: 4px 0;
+      text-decoration: underline;
+    }
+    .advanced { display: none; }
+    .advanced.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <img src="icons/icon-48.png" alt="BrowserHand">
+    <h1>BrowserHand</h1>
+  </div>
+
+  <div class="status-row">
+    <span id="status-dot" class="dot disconnected"></span>
+    <span id="status-text" class="status-text">Disconnected</span>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="field">
+    <label>Relay URL</label>
+    <input id="relay-url" type="text" value="ws://127.0.0.1:29981" placeholder="ws://127.0.0.1:29981">
+  </div>
+
+  <button class="toggle-advanced" id="toggle-advanced">Cloud / Platform Settings ▼</button>
+
+  <div class="advanced" id="advanced-section">
+    <div class="divider"></div>
+
+    <div class="field">
+      <label>Token (auto-detected from cookie, or enter manually)</label>
+      <input id="token-input" type="text" placeholder="Leave empty for auto-detect or local mode">
+    </div>
+
+    <div class="field">
+      <label>Token Cookie URL (e.g. https://your-platform.com)</label>
+      <input id="cookie-url-input" type="text" placeholder="Platform URL to read token cookie from">
+    </div>
+
+    <div class="field">
+      <label>Token Cookie Name (e.g. auth_token)</label>
+      <input id="cookie-name-input" type="text" placeholder="Cookie name containing the auth token">
+    </div>
+
+    <div class="field">
+      <label>User ID</label>
+      <input id="userid-input" type="text" placeholder="User identifier for multi-user mode">
+    </div>
+  </div>
+
+  <button id="connect-btn" class="btn btn-primary">Connect</button>
+  <button id="disconnect-btn" class="btn btn-secondary" style="display:none;">Disconnect</button>
+
+  <p class="hint">
+    Local mode: auto-connects, no configuration needed.<br>
+    Cloud mode: set relay URL and token cookie config.
+  </p>
+
+  <script src="popup.js"></script>
+</body>
+</html>

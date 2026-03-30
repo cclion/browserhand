@@ -1,0 +1,19 @@
+node_modules/
+dist/
+package-lock.json
+pnpm-lock.yaml
+*.tsbuildinfo
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Internal context (not for public repo)
+CONTEXT.md
+PLAN.md
+CLAUDE.md
+.claude/
+.mcp.json
