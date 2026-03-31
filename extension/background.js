@@ -304,6 +304,7 @@ async function ensureAgentGroup(tabId, groupLabel) {
 
 async function doNavigate(id, params) {
 	if (!params.url) return fail(id, "Missing url parameter");
+	if (isSensitivePage(params.url)) return fail(id, "sensitive_page");
 
 	let tabId = params.tabId || lastOperatedTabId;
 	if (!tabId) {
@@ -330,6 +331,9 @@ async function doNavigate(id, params) {
 async function doExtract(id, params) {
 	const tabId = await getTargetTabId(params);
 	if (!tabId) return fail(id, "No active tab");
+
+	const tabUrl = await getTabUrl(tabId);
+	if (isSensitivePage(tabUrl)) return fail(id, "sensitive_page");
 
 	lastOperatedTabId = tabId;
 	const result = await sendToContentScript(tabId, { type: "extract", showLabels: false });
@@ -480,6 +484,7 @@ async function doScreenshot(id, params) {
 	if (tabUrl.startsWith("chrome://") || tabUrl.startsWith("chrome-extension://")) {
 		return fail(id, "Cannot screenshot browser internal pages");
 	}
+	if (isSensitivePage(tabUrl)) return fail(id, "sensitive_page");
 	lastOperatedTabId = tabId;
 
 	await cdpAttach(tabId);
@@ -641,6 +646,9 @@ async function doHover(id, params) {
 
 	const tabId = await getTargetTabId(params);
 	if (!tabId) return fail(id, "No active tab");
+
+	const tabUrl = await getTabUrl(tabId);
+	if (isSensitivePage(tabUrl)) return fail(id, "sensitive_page");
 
 	const elData = await sendToContentScript(tabId, { type: "getElementRect", index: params.index });
 	if (!elData) return fail(id, `Element with index ${params.index} not found`);
@@ -838,6 +846,9 @@ async function doFullScreenshot(id, params) {
 	const tabId = await getTargetTabId(params);
 	if (!tabId) return fail(id, "No active tab");
 
+	const tabUrl = await getTabUrl(tabId);
+	if (isSensitivePage(tabUrl)) return fail(id, "sensitive_page");
+
 	await cdpAttach(tabId);
 	try {
 		const { result } = await cdpSend(tabId, "Runtime.evaluate", {
@@ -981,6 +992,10 @@ async function doRefresh(id, params) {
 async function doGetText(id, params) {
 	const tabId = await getTargetTabId(params);
 	if (!tabId) return fail(id, "No active tab");
+
+	const tabUrl = await getTabUrl(tabId);
+	if (isSensitivePage(tabUrl)) return fail(id, "sensitive_page");
+
 	lastOperatedTabId = tabId;
 
 	await cdpAttach(tabId);
