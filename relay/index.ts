@@ -29,6 +29,7 @@ const userSockets = new Map<string, WebSocket>();
 interface PendingRequest {
   resolve: (result: unknown) => void;
   timer: ReturnType<typeof setTimeout>;
+  userId: string;
 }
 const pendingRequests = new Map<string, PendingRequest>();
 
@@ -310,7 +311,8 @@ async function handleCommandRequest(
       });
     }, COMMAND_TIMEOUT_MS);
 
-    pendingRequests.set(id, { resolve, timer });
+    const requestUserId = command.userId || "default";
+    pendingRequests.set(id, { resolve, timer, userId: requestUserId });
   });
 
   const r = result as {
@@ -392,9 +394,11 @@ wss.on(
       addLog("system", `extension disconnected (userId: ${userId})`);
       removeSocket(userId, ws);
 
-      // Clean up pending requests for this socket
+      // Clean up pending requests belonging to this user only
       for (const [id, pending] of pendingRequests) {
+        if (pending.userId !== userId) continue;
         clearTimeout(pending.timer);
+        pendingRequests.delete(id);
         pending.resolve({
           v: "1.1",
           id,
@@ -402,7 +406,6 @@ wss.on(
           data: { error: "Extension disconnected" },
         });
       }
-      pendingRequests.clear();
     });
 
     ws.on("error", (err) => {
