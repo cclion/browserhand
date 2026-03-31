@@ -246,11 +246,17 @@ async function handleCommandRequest(
   req: IncomingMessage,
   res: ServerResponse,
 ) {
+  const MAX_BODY = 10 * 1024 * 1024; // 10 MB
   let body = "";
   for await (const chunk of req) {
     body += typeof chunk === "string"
       ? chunk
       : (chunk as Buffer).toString("utf-8");
+    if (body.length > MAX_BODY) {
+      res.writeHead(413, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ success: false, data: { error: "Request body too large" } }));
+      return;
+    }
   }
 
   let command: {
