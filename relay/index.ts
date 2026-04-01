@@ -275,6 +275,12 @@ async function handleCommandRequest(
     return;
   }
 
+  if (!command.action || typeof command.action !== "string") {
+    res.writeHead(400, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ success: false, data: { error: "Missing or invalid action" } }));
+    return;
+  }
+
   const ws = getSocket(command.userId);
   if (!ws) {
     const target = MULTI_USER
@@ -303,7 +309,16 @@ async function handleCommandRequest(
 
   addLog("→ tool", `received: ${command.action}`, command.params);
   addLog("→ ext", `forward: ${command.action} (${id})`);
-  ws.send(JSON.stringify(fullCommand));
+  try {
+    ws.send(JSON.stringify(fullCommand));
+  } catch {
+    res.writeHead(502, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({
+      success: false,
+      data: { error: "Failed to send command to extension" },
+    }));
+    return;
+  }
 
   const result = await new Promise<unknown>((resolve) => {
     const timer = setTimeout(() => {
@@ -424,6 +439,15 @@ wss.on(
 );
 
 // ── Start ────────────────────────────────────────────────────────
+
+httpServer.on("error", (err: NodeJS.ErrnoException) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(`\n  Port ${PORT} is already in use. Is another relay running?\n`);
+  } else {
+    console.error(`\n  HTTP server error: ${err.message}\n`);
+  }
+  process.exit(1);
+});
 
 httpServer.listen(PORT, HOST, () => {
   const mode = MULTI_USER ? "multi-user" : "single-user";
