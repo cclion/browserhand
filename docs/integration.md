@@ -210,6 +210,17 @@ curl http://your-server.com:29981/status
 # {"connected": true, "users": ["user_a", "user_b"]}
 ```
 
+### Inspect Recent Commands (Debug)
+
+The relay keeps a rolling log of the last 100 commands. Fetch it from the token-gated `/debug` endpoint (use the Manual Token printed at relay startup, or `BROWSERHAND_TOKEN`):
+
+```bash
+curl "http://127.0.0.1:29981/debug?token=<MANUAL_TOKEN>"
+# or: curl -H "Authorization: Bearer <MANUAL_TOKEN>" http://127.0.0.1:29981/debug
+```
+
+Returns the recent command log, current mode, number of pending requests, and connection state. Returns `401 Unauthorized` without a valid token.
+
 ## MCP Integration
 
 If your agent framework supports MCP (Model Context Protocol), you can use the BrowserHand MCP server instead of HTTP.
@@ -225,9 +236,9 @@ If your agent framework supports MCP (Model Context Protocol), you can use the B
 }
 ```
 
-The MCP server auto-starts the relay and registers all 26 actions as MCP tools. Your LLM agent can discover and call them automatically.
+The MCP server auto-starts the relay and registers all 25 actions as MCP tools. Your LLM agent can discover and call them automatically.
 
-## All 26 Actions
+## All 25 Actions
 
 ### Core
 

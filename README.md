@@ -82,7 +82,7 @@ cmd("click", index=12) # click "Post"
 
 Works with **any language** and **any agent framework** — Mastra, LangChain, CrewAI, OpenAI Assistants, or your own. Just HTTP POST. Also supports MCP integration.
 
-See the full **[Developer Integration Guide](docs/integration.md)** for local development, cloud deployment (multi-user), all 26 actions, and response format.
+See the full **[Developer Integration Guide](docs/integration.md)** for local development, cloud deployment (multi-user), all 25 actions, and response format.
 
 ## Quick Start
 
@@ -124,13 +124,15 @@ Two entry points, one core. The MCP server translates MCP tool calls to HTTP. Th
 ## Security
 
 - **Localhost only** — relay binds to `127.0.0.1`, unreachable from the network
-- **Origin verification** — WebSocket requires unforgeable `chrome-extension://` origin
-- **Sensitive page blocklist** — auto-refuses operations on banking & password manager sites
+- **Origin verification** — WebSocket requires an exact `chrome-extension://<32-char-id>` origin (a spoofed prefix is rejected); optionally pin the allowed extension id via `BROWSERHAND_EXTENSION_ID`
+- **Sensitive page blocklist** — a single gate auto-refuses every page-operating action on banking & password-manager sites and on sensitive paths (/login, /signin, /password, /payment, /checkout, /billing, /account/security)
+- **Request guards on `/command`** (even in local mode) — the `Host` header must be a loopback name (blocks DNS-rebinding), a cross-site browser `Origin` is rejected, and the body must be `Content-Type: application/json` (blocks the CSRF simple-request bypass). Non-browser clients like `curl` and the MCP server are unaffected as long as they send `application/json`.
+- **Optional local auth** — set `BROWSERHAND_REQUIRE_AUTH=1` to also require `Authorization: Bearer <token>` on `/command` in local mode. See the [Integration Guide](docs/integration.md) for all env vars.
 - **Visual transparency** — agent-operated tabs are grouped and highlighted
 
 ## Documentation
 
-- [Developer Integration Guide](docs/integration.md) — local dev, cloud deployment, all 26 actions, response format
+- [Developer Integration Guide](docs/integration.md) — local dev, cloud deployment, all 25 actions, response format
 
 ## License
 

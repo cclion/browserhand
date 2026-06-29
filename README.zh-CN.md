@@ -82,7 +82,7 @@ cmd("click", index=12) # 点击"发布"
 
 支持**任何语言**和**任何 Agent 框架** —— Mastra、LangChain、CrewAI、OpenAI Assistants，或你自己的框架。只需要 HTTP POST。同时支持 MCP 集成。
 
-完整接入文档见 **[开发者集成指南](docs/integration.zh-CN.md)** —— 包含本地开发、云端部署（多用户）、全部 26 个 Action 和响应格式。
+完整接入文档见 **[开发者集成指南](docs/integration.zh-CN.md)** —— 包含本地开发、云端部署（多用户）、全部 25 个 Action 和响应格式。
 
 ## 快速开始
 
@@ -124,13 +124,15 @@ MCP Server (browserhand-mcp)     ────┤
 ## 安全
 
 - **仅监听本地** —— Relay 绑定 `127.0.0.1`，外部网络不可访问
-- **Origin 校验** —— WebSocket 要求不可伪造的 `chrome-extension://` 来源
-- **敏感页面黑名单** —— 自动拒绝操作银行和密码管理器网站
+- **Origin 校验** —— WebSocket 要求来源精确匹配 `chrome-extension://<32 位扩展 id>`（松散前缀会被拒绝），可选用 `BROWSERHAND_EXTENSION_ID` 钉死具体扩展 id
+- **敏感页面黑名单** —— 统一闸门默认拦截所有页面操作类 Action；除银行、密码管理器域名外，还会拒绝命中敏感路径（/login、/signin、/password、/payment、/checkout、/billing、/account/security）的页面
+- **请求级防护（默认开启，零配置仍生效）** —— `/command` 校验 `Host` 头必须为 loopback（否则 403，防 DNS-rebinding）、拒绝跨站浏览器 `Origin`（无 Origin 的 curl/MCP 调用放行）、并要求 `Content-Type: application/json`（否则 415，防 CSRF）
+- **本地可选鉴权** —— 设 `BROWSERHAND_REQUIRE_AUTH=1` 可让本地模式的 `/command` 也强制 `Authorization: Bearer <手动 Token>`
 - **可视化透明** —— Agent 操作的标签页会被分组高亮
 
 ## 文档
 
-- [开发者集成指南](docs/integration.zh-CN.md) —— 本地开发、云端部署、全部 26 个 Action、响应格式
+- [开发者集成指南](docs/integration.zh-CN.md) —— 本地开发、云端部署、全部 25 个 Action、响应格式
 
 ## 开源协议
 

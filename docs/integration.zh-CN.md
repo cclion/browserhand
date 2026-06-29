@@ -104,6 +104,8 @@ cmd("screenshot")
 | `BROWSERHAND_MODE`     | 空（单用户）   | 设为 `multi` 开启多用户连接池                  |
 | `BROWSERHAND_API_KEY`  | 空（不校验）   | 设置后 `/command` 需要 `Authorization: Bearer` |
 | `BROWSERHAND_TOKEN`    | 随机生成       | 手动 token，用于 WebSocket 连接和 `/debug`     |
+| `BROWSERHAND_REQUIRE_AUTH` | 空（关闭） | 设为 `1` 时，即使本地模式 `/command` 也要求 `Authorization: Bearer <手动 Token>` |
+| `BROWSERHAND_EXTENSION_ID` | 空（不限） | 钉死允许通过 WebSocket 连接的扩展 id（Origin 精确匹配 `chrome-extension://<32 位 id>`） |
 
 ### 以云端模式启动
 
@@ -208,6 +210,17 @@ curl http://your-server.com:29981/status
 # {"connected": true, "users": ["user_a", "user_b"]}
 ```
 
+### 调试端点（Debug）
+
+Relay 保留最近 100 条命令的滚动日志，可通过 token 鉴权的 `/debug` 端点获取（使用启动时打印的 Manual Token，或 `BROWSERHAND_TOKEN`）：
+
+```bash
+curl "http://127.0.0.1:29981/debug?token=<手动 Token>"
+# 或：curl -H "Authorization: Bearer <手动 Token>" http://127.0.0.1:29981/debug
+```
+
+返回最近命令日志、当前模式、pending 请求数与连接状态（多用户模式含 users 列表）。未携带有效 token 返回 `401 Unauthorized`。
+
 ## MCP 集成
 
 如果你的 Agent 框架支持 MCP（Model Context Protocol），可以使用 BrowserHand MCP Server 代替 HTTP。
@@ -223,9 +236,9 @@ curl http://your-server.com:29981/status
 }
 ```
 
-MCP Server 会自动启动 Relay，并将全部 26 个 Action 注册为 MCP Tool。你的 LLM Agent 可以自动发现并调用。
+MCP Server 会自动启动 Relay，并将全部 25 个 Action 注册为 MCP Tool。你的 LLM Agent 可以自动发现并调用。
 
-## 全部 26 个 Action
+## 全部 25 个 Action
 
 ### 核心
 
@@ -308,7 +321,9 @@ MCP Server 会自动启动 Relay，并将全部 26 个 Action 注册为 MCP Tool
 
 ## 安全注意事项
 
-- **敏感页面** 自动拦截：银行网站（PayPal、Chase、HSBC...）、密码管理器（1Password、Bitwarden、LastPass...）、敏感路径（/login、/password、/payment、/checkout）
+- **敏感页面** 通过统一的单一拦截门对每个操作页面的 Action 默认拦截：银行网站（PayPal、Chase、HSBC...）、密码管理器（1Password、Bitwarden、LastPass...）、敏感路径（/login、/signin、/password、/payment、/checkout、/billing、/account/security）；仅 navigate、wait、tab 例外
 - **Tab 分组**：在 navigate/tab 的参数中传 `groupLabel` 可将 Agent 操作的标签页可视化分组
 - **云端模式**：务必设置 `BROWSERHAND_API_KEY` 防止未授权访问
 - **TLS**：生产环境中，在 Relay 前面加反向代理（nginx / Caddy）做 TLS 终结
+- **本地请求守卫**（即使本地模式也对 `/command` 生效）：`Host` 头必须是 loopback 名（127.0.0.1 / localhost / ::1），否则返回 403（防 DNS rebinding）；跨站浏览器 `Origin` 返回 403；请求体必须是 `Content-Type: application/json`，否则返回 415（防 CORS 简单请求 CSRF 绕过）。curl、MCP server 等非浏览器客户端只要带 `application/json` 即不受影响。
+- **本地可选鉴权**：设置 `BROWSERHAND_REQUIRE_AUTH=1`，即使本地模式 `/command` 也要求 `Authorization: Bearer <手动 Token>`（使用启动时打印的 Manual Token）。
