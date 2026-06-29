@@ -104,6 +104,8 @@ For deploying BrowserHand as part of your platform, serving multiple users.
 | `BROWSERHAND_MODE` | (single-user) | Set to `multi` for multi-user connection pool |
 | `BROWSERHAND_API_KEY` | (no auth) | When set, `/command` requires `Authorization: Bearer <key>` |
 | `BROWSERHAND_TOKEN` | (random) | Manual token for WebSocket auth and `/debug` endpoint |
+| `BROWSERHAND_REQUIRE_AUTH` | (off) | Set to `1` to require a bearer token on `/command` even in local mode (use the printed Manual Token) |
+| `BROWSERHAND_EXTENSION_ID` | (any) | Pin the extension id allowed to connect over WebSocket |
 
 ### Start in Cloud Mode
 
@@ -308,7 +310,9 @@ All responses follow the same structure:
 
 ## Security Notes
 
-- **Sensitive pages** are automatically blocked: banking sites (PayPal, Chase, HSBC...), password managers (1Password, Bitwarden, LastPass...), and sensitive paths (/login, /password, /payment, /checkout)
+- **Sensitive pages** are blocked for every page-operating action via a single gate: banking sites (PayPal, Chase, HSBC...), password managers (1Password, Bitwarden, LastPass...), and sensitive paths (/login, /signin, /password, /payment, /checkout, /billing, /account/security)
+- **Local request guards** on `/command` (active even in local mode): the `Host` header must be a loopback name (defeats DNS rebinding), a cross-site browser `Origin` is rejected, and the body must be `Content-Type: application/json` (defeats the CORS simple-request CSRF bypass). Non-browser clients like `curl` and the MCP server are unaffected as long as they send `application/json`.
+- **Optional local auth**: set `BROWSERHAND_REQUIRE_AUTH=1` to also require `Authorization: Bearer <Manual Token>` on `/command` in local mode
 - **Tab grouping**: pass `groupLabel` in navigate/tab actions to visually group agent-operated tabs
 - **Cloud mode**: always set `BROWSERHAND_API_KEY` to prevent unauthorized access to your relay
 - **TLS**: in production, put the relay behind a reverse proxy (nginx/Caddy) with TLS termination

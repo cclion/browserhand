@@ -14,6 +14,9 @@ const SENSITIVE_DOMAINS = [
 const SENSITIVE_PATH_KEYWORDS = [
 	"/login", "/signin", "/password", "/payment", "/checkout", "/billing", "/account/security",
 ];
+// Actions exempt from the unified sensitive-page gate in executeCommand:
+// navigate validates its own target URL; wait/tab don't act on page content.
+const SENSITIVE_GATE_EXEMPT = new Set(["navigate", "wait", "tab"]);
 
 let ws = null;
 let connectionState = "disconnected";
@@ -242,6 +245,17 @@ function waitForNavigation(tabId, timeoutMs = 10_000) {
 
 async function executeCommand(command) {
 	const { id, action, params = {} } = command;
+
+	// Unified sensitive-page gate: blocks every action that operates on the
+	// current page, so newly added actions are covered by default. The
+	// per-handler isSensitivePage checks below remain as defense-in-depth.
+	if (!SENSITIVE_GATE_EXEMPT.has(action)) {
+		const gateTabId = await getTargetTabId(params);
+		if (gateTabId) {
+			const gateUrl = await getTabUrl(gateTabId);
+			if (isSensitivePage(gateUrl)) return fail(id, "sensitive_page");
+		}
+	}
 
 	switch (action) {
 		case "navigate": return await doNavigate(id, params);

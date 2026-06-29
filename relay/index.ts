@@ -14,6 +14,15 @@ const COMMAND_TIMEOUT_MS = 30_000;
 const MULTI_USER = process.env.BROWSERHAND_MODE === "multi";
 const API_KEY = process.env.BROWSERHAND_API_KEY || "";
 
+// Require a token on /command even in local mode. Off by default so local
+// usage stays zero-config; set BROWSERHAND_REQUIRE_AUTH=1 to harden.
+const REQUIRE_LOCAL_AUTH =
+  process.env.BROWSERHAND_REQUIRE_AUTH === "1" ||
+  process.env.BROWSERHAND_REQUIRE_AUTH === "true";
+
+// Optionally pin the extension's id for the WebSocket Origin check.
+const EXTENSION_ID = process.env.BROWSERHAND_EXTENSION_ID || "";
+
 // Manual token: for non-extension clients in local mode (testing, scripts)
 const MANUAL_TOKEN =
   process.env.BROWSERHAND_TOKEN || randomBytes(32).toString("base64url");
@@ -85,6 +94,17 @@ function isValidApiKey(candidate: string): boolean {
   }
 }
 
+// A real chrome-extension:// origin is exactly the scheme + a 32-char id with
+// no path or port. Exact-match it (and optionally pin a specific id) so a
+// spoofed origin like chrome-extension://evil.example.com cannot pass.
+function isTrustedExtensionOrigin(origin: string): boolean {
+  const prefix = "chrome-extension://";
+  if (!origin.startsWith(prefix)) return false;
+  const id = origin.slice(prefix.length);
+  if (!/^[a-p]{32}$/.test(id)) return false;
+  return EXTENSION_ID ? id === EXTENSION_ID : true;
+}
+
 function authenticateUpgrade(
   req: IncomingMessage,
 ): { ok: true; userId: string } | { ok: false } {
@@ -93,8 +113,8 @@ function authenticateUpgrade(
   const token = url.searchParams.get("token") || "";
   const userId = url.searchParams.get("userId") || "default";
 
-  // Local mode: chrome-extension origin is trusted
-  if (origin.startsWith("chrome-extension://")) {
+  // Local mode: a well-formed chrome-extension:// origin is trusted
+  if (isTrustedExtensionOrigin(origin)) {
     return { ok: true, userId };
   }
 
@@ -149,10 +169,48 @@ function removeSocket(userId: string, ws: WebSocket): void {
 // ── HTTP server ──────────────────────────────────────────────────
 
 function authenticateCommand(req: IncomingMessage): boolean {
-  if (!API_KEY) return true; // No API key = local mode, no auth needed
   const auth = req.headers.authorization || "";
   const bearer = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  return isValidApiKey(bearer);
+  if (API_KEY) return isValidApiKey(bearer);
+  if (REQUIRE_LOCAL_AUTH) return isValidManualToken(bearer);
+  return true; // zero-config local mode: no token required
+}
+
+// Reject requests whose Host header is not a loopback name. On a DNS-rebinding
+// attack the browser sends the attacker's hostname here, not localhost, so this
+// is the load-bearing anti-rebinding check (per the MCP spec and rmcp fix).
+function isAllowedHost(req: IncomingMessage): boolean {
+  if (HOST !== "127.0.0.1") return true; // cloud mode is fronted by a proxy
+  const host = (req.headers.host || "").toLowerCase();
+  const hostname = host.startsWith("[")
+    ? host.slice(1, host.indexOf("]")) // [::1]:port
+    : host.split(":")[0];
+  return (
+    hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1"
+  );
+}
+
+// Reject cross-origin browser requests. Non-browser clients (curl, the MCP
+// server's fetch) send no Origin and pass; only a present, non-local Origin
+// is rejected — this closes the CSRF / DNS-rebinding path from a web page.
+function isAllowedOrigin(req: IncomingMessage): boolean {
+  const origin = (req.headers.origin || "").toLowerCase();
+  if (!origin) return true;
+  return (
+    origin === "http://127.0.0.1" ||
+    origin === "http://localhost" ||
+    origin.startsWith("http://127.0.0.1:") ||
+    origin.startsWith("http://localhost:")
+  );
+}
+
+// Require application/json. A cross-site "simple request" can only carry
+// text/plain, urlencoded or multipart and skips the CORS preflight; refusing
+// those content types closes that no-preflight CSRF bypass (OWASP).
+function isJsonContentType(req: IncomingMessage): boolean {
+  return (req.headers["content-type"] || "")
+    .toLowerCase()
+    .startsWith("application/json");
 }
 
 const httpServer = createServer(
@@ -228,9 +286,24 @@ const httpServer = createServer(
     }
 
     if (req.method === "POST" && parsedUrl.pathname === "/command") {
+      if (!isAllowedHost(req)) {
+        res.writeHead(403, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ success: false, data: { error: "Forbidden: invalid Host header" } }));
+        return;
+      }
+      if (!isAllowedOrigin(req)) {
+        res.writeHead(403, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ success: false, data: { error: "Forbidden: cross-origin request rejected" } }));
+        return;
+      }
+      if (!isJsonContentType(req)) {
+        res.writeHead(415, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ success: false, data: { error: "Content-Type must be application/json" } }));
+        return;
+      }
       if (!authenticateCommand(req)) {
         res.writeHead(401, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ success: false, data: { error: "Invalid API key" } }));
+        res.end(JSON.stringify({ success: false, data: { error: "Unauthorized" } }));
         return;
       }
       handleCommandRequest(req, res);
@@ -451,11 +524,25 @@ httpServer.on("error", (err: NodeJS.ErrnoException) => {
 
 httpServer.listen(PORT, HOST, () => {
   const mode = MULTI_USER ? "multi-user" : "single-user";
-  const auth = API_KEY ? "API key required" : "no auth (local mode)";
+  const auth = API_KEY
+    ? "API key required"
+    : REQUIRE_LOCAL_AUTH
+      ? "local token required"
+      : "no auth (local mode)";
+  const authHeader = API_KEY
+    ? ` -H "Authorization: Bearer $BROWSERHAND_API_KEY"`
+    : REQUIRE_LOCAL_AUTH
+      ? ` -H "Authorization: Bearer ${MANUAL_TOKEN}"`
+      : "";
   console.log(`\n  🔌 BrowserHand Relay`);
   console.log(`  ├─ Listening on ${HOST}:${PORT}`);
   console.log(`  ├─ Mode: ${mode}`);
   console.log(`  ├─ Command auth: ${auth}`);
   console.log(`  ├─ Manual Token: ${MANUAL_TOKEN}`);
-  console.log(`  └─ POST /command | GET /status\n`);
+  console.log(`  ├─ POST /command | GET /status`);
+  console.log(
+    `  └─ Test: curl -X POST http://${HOST}:${PORT}/command` +
+      ` -H "Content-Type: application/json"${authHeader}` +
+      ` -d '{"action":"navigate","params":{"url":"https://example.com"}}'\n`,
+  );
 });
