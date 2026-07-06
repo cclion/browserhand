@@ -122,6 +122,7 @@ async function connect(relayUrl, manualToken, tokenCookieUrl, tokenCookieName, u
 
 function disconnect() {
 	intentionalDisconnect = true;
+	chrome.storage.local.set({ shouldConnect: false });
 	cleanup();
 	setState("disconnected");
 }
@@ -148,12 +149,39 @@ function startHeartbeat() {
 	}, HEARTBEAT_INTERVAL);
 }
 
+// Live connection state derived from the socket itself (never stale),
+// so the popup reflects reality instead of a cached storage value.
+function liveState() {
+	if (ws?.readyState === WebSocket.OPEN) return "connected";
+	if (ws?.readyState === WebSocket.CONNECTING) return "reconnecting";
+	return connectionState === "reconnecting" ? "reconnecting" : "disconnected";
+}
+
+// Connect if the user hasn't explicitly disconnected and we aren't already
+// connected/connecting. Reads config from storage so it still works after a
+// service-worker restart (config lives in storage, not just closures).
+async function ensureConnected() {
+	const data = await chrome.storage.local.get([
+		"relayUrl", "manualToken", "tokenCookieUrl", "tokenCookieName", "userId", "shouldConnect",
+	]);
+	if (data.shouldConnect === false) return; // user turned it off
+	if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+	connect(
+		data.relayUrl || DEFAULT_RELAY_URL,
+		data.manualToken || "",
+		data.tokenCookieUrl || "",
+		data.tokenCookieName || "",
+		data.userId || "",
+	);
+}
+
 // ── Message handling ─────────────────────────────────────────────
 
 async function handleMessage(raw) {
 	let command;
 	try { command = JSON.parse(raw); } catch { return; }
 	if (!command.id || !command.action) return;
+	chrome.storage.local.set({ lastCommandAt: Date.now() });
 
 	console.log(`[BrowserHand] Command: ${command.action} (${command.id})`);
 
@@ -1134,25 +1162,49 @@ async function doWaitFor(id, params) {
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 	if (msg.type === "connect") {
+		chrome.storage.local.set({ shouldConnect: true });
 		connect(msg.relayUrl, msg.manualToken, msg.tokenCookieUrl, msg.tokenCookieName, msg.userId);
 		sendResponse({ ok: true });
 	} else if (msg.type === "disconnect") {
 		disconnect();
 		sendResponse({ ok: true });
 	} else if (msg.type === "getStatus") {
-		sendResponse({ state: connectionState });
+		// Opening the popup wakes the worker; re-establish if needed and
+		// report the real socket state, not a cached one.
+		ensureConnected();
+		sendResponse({ state: liveState() });
+	} else if (msg.type === "getDiagnostics") {
+		// Full picture for the popup: relay reachability + link + last activity.
+		ensureConnected();
+		(async () => {
+			const store = await chrome.storage.local.get(["relayUrl", "lastCommandAt"]);
+			const relayUrl = store.relayUrl || DEFAULT_RELAY_URL;
+			const statusUrl = relayUrl.replace(/^ws/, "http").replace(/\/+$/, "") + "/status";
+			let relayReachable = false;
+			try {
+				const r = await fetch(statusUrl, { signal: AbortSignal.timeout(2000) });
+				relayReachable = r.ok;
+			} catch { /* relay down / unreachable */ }
+			sendResponse({
+				connection: liveState(),
+				relayReachable,
+				relayUrl,
+				lastCommandAt: store.lastCommandAt || null,
+			});
+		})();
 	}
 	return true;
 });
 
-// ── Auto-connect on startup ─────────────────────────────────────
+// ── Auto-connect + watchdog ──────────────────────────────────────
+// Reconnect on startup (respecting the user's disconnect choice), and
+// keep a chrome.alarms watchdog that wakes the suspended MV3 worker
+// every 30s to re-establish a dropped connection automatically.
 
-chrome.storage.local.get(["relayUrl", "manualToken", "tokenCookieUrl", "tokenCookieName", "userId"], (data) => {
-	connect(
-		data.relayUrl || DEFAULT_RELAY_URL,
-		data.manualToken || "",
-		data.tokenCookieUrl || "",
-		data.tokenCookieName || "",
-		data.userId || "",
-	);
+ensureConnected();
+
+const WATCHDOG_ALARM = "browserhand-watchdog";
+chrome.alarms.create(WATCHDOG_ALARM, { periodInMinutes: 0.5 });
+chrome.alarms.onAlarm.addListener((alarm) => {
+	if (alarm.name === WATCHDOG_ALARM) ensureConnected();
 });

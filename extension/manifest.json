@@ -2,8 +2,8 @@
 	"manifest_version": 3,
 	"name": "AI BrowserHand",
 	"description": "Give any AI agent a real browser. Control your browser with all logins and cookies intact.",
-	"version": "0.1.0",
-	"permissions": ["debugger", "tabs", "tabGroups", "scripting", "storage", "activeTab", "cookies"],
+	"version": "0.2.0",
+	"permissions": ["debugger", "tabs", "tabGroups", "scripting", "storage", "activeTab", "cookies", "alarms"],
 	"host_permissions": ["<all_urls>"],
 	"background": {
 		"service_worker": "background.js",

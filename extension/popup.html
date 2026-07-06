@@ -38,6 +38,13 @@
     .dot.reconnecting { background: #ffb7b2; animation: pulse 1.2s infinite; }
     @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
     .status-text { font-size: 13px; }
+    .status-card { background: #fff; border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; }
+    .status-line { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+    .status-label { font-size: 12px; color: #78716c; }
+    .status-value { font-size: 12px; margin-left: auto; font-weight: 500; }
+    .dot-blank { background: #d6d3d1; }
+    .version { margin-left: auto; font-size: 11px; color: #a8a29e; font-weight: 500; }
+    .meta { font-size: 10px; color: #a8a29e; margin-top: 10px; font-family: ui-monospace, monospace; word-break: break-all; }
     .divider {
       height: 1px;
       background: #e7e5e4;
@@ -105,11 +112,25 @@
   <div class="header">
     <img src="icons/icon-48.png" alt="BrowserHand">
     <h1>BrowserHand</h1>
+    <span id="version" class="version"></span>
   </div>
 
-  <div class="status-row">
-    <span id="status-dot" class="dot disconnected"></span>
-    <span id="status-text" class="status-text">Disconnected</span>
+  <div class="status-card">
+    <div class="status-line">
+      <span id="relay-dot" class="dot disconnected"></span>
+      <span class="status-label">Relay service</span>
+      <span id="relay-text" class="status-value">checking…</span>
+    </div>
+    <div class="status-line">
+      <span id="conn-dot" class="dot disconnected"></span>
+      <span class="status-label">Connection</span>
+      <span id="conn-text" class="status-value">checking…</span>
+    </div>
+    <div class="status-line">
+      <span class="dot dot-blank"></span>
+      <span class="status-label">Last command</span>
+      <span id="activity-text" class="status-value">—</span>
+    </div>
   </div>
 
   <div class="divider"></div>
@@ -147,6 +168,8 @@
 
   <button id="connect-btn" class="btn btn-primary">Connect</button>
   <button id="disconnect-btn" class="btn btn-secondary" style="display:none;">Disconnect</button>
+
+  <p class="meta" id="ext-id"></p>
 
   <p class="hint">
     Local mode: auto-connects, no configuration needed.<br>
