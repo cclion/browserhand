@@ -3,9 +3,13 @@
 	"version": "0.1.0",
 	"description": "WebSocket relay server for BrowserHand — bridges HTTP commands to Chrome extension",
 	"license": "MIT",
+	"type": "module",
+	"main": "dist/index.js",
+	"files": ["dist"],
 	"scripts": {
 		"dev": "tsx watch index.ts",
-		"start": "tsx index.ts"
+		"start": "tsx index.ts",
+		"build": "tsc"
 	},
 	"dependencies": {
 		"ws": "^8.18.0"

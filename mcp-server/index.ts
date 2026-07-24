@@ -15,7 +15,7 @@ const RELAY_COMMAND_URL = `${RELAY_URL}/command`;
 const RELAY_STATUS_URL = `${RELAY_URL}/status`;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const RELAY_INDEX = resolve(__dirname, "..", "..", "relay", "index.ts");
+const RELAY_ENTRY = resolve(__dirname, "..", "..", "relay", "dist", "index.js");
 
 // ── Relay helper ────────────────────────────────────────────────
 
@@ -78,9 +78,16 @@ async function ensureRelay(): Promise<void> {
   }
 
   try {
-    const child = spawn("npx", ["tsx", RELAY_INDEX], {
+    // Spawn the compiled relay as a single detached `node` process. Using
+    // `node dist/index.js` (not `npx tsx index.ts`) avoids the npx -> tsx ->
+    // node process tree, so detached+unref actually escapes this MCP server's
+    // process group and the relay survives after the client shuts down. Any
+    // later client reuses it (the /status check above), and if it ever dies a
+    // future call restarts it — no per-user daemon config needed.
+    const child = spawn(process.execPath, [RELAY_ENTRY], {
       detached: true,
       stdio: "ignore",
+      cwd: dirname(RELAY_ENTRY),
       env: { ...process.env },
     });
     child.unref();
